@@ -1,12 +1,17 @@
 package com.health.tools.userservice.application.controller;
 
 import com.health.tools.userservice.application.dto.CreateUserRequest;
+import com.health.tools.userservice.application.dto.AuthenticatedUserProfile;
 import com.health.tools.userservice.application.dto.UpdateUserRequest;
 import com.health.tools.userservice.application.dto.UserResponse;
 import com.health.tools.userservice.application.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,6 +27,26 @@ public class UserController {
 
     public UserController(UserService userService) {
         this.userService = userService;
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<AuthenticatedUserProfile> getCurrentUser(
+            @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication) {
+        List<String> roles = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(authority -> authority.startsWith("ROLE_"))
+                .map(authority -> authority.substring("ROLE_".length()))
+                .toList();
+        String name = jwt.getClaimAsString("name");
+        if (name == null || name.isBlank()) {
+            name = jwt.getClaimAsString("nickname");
+        }
+        return ResponseEntity.ok(new AuthenticatedUserProfile(
+                jwt.getSubject(),
+                jwt.getClaimAsString("email"),
+                name,
+                roles));
     }
 
     /**

@@ -48,6 +48,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://user-service-db:5432/${USERSERVICE_DB_NAME:-userservice_db}
       SPRING_DATASOURCE_USERNAME: ${USERSERVICE_DB_USER:-userservice_user}
       SPRING_DATASOURCE_PASSWORD: ${USERSERVICE_DB_PASSWORD:-userservice_secret}
+      AUTH0_ISSUER_URI: ${AUTH0_ISSUER_URI:-https://leined-dev.eu.auth0.com/}
+      AUTH0_AUDIENCE: "${AUTH0_AUDIENCE:?Set AUTH0_AUDIENCE in .env}"
+      AUTH0_ROLES_CLAIM: ${AUTH0_ROLES_CLAIM:-permissions}
+      HEALTH_CORS_ALLOWED_ORIGINS: ${HEALTH_CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:8080,https://healthtools.org}
       LOGGING_FILE_PATH: /app/logs
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       JAVA_OPTS: ${JAVA_OPTS:--Xms256m -Xmx512m}

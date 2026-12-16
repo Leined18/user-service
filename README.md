@@ -6,13 +6,13 @@ Microservicio independiente y reutilizable para la gestión de usuarios y autent
 
 - ✅ **Completamente Independiente**: Sin dependencias de módulos externos
 - ✅ **Gestión de Usuarios**: CRUD completo de usuarios
-- ✅ **Autenticación Segura**: Codificación BCrypt de contraseñas
+- ✅ **Autenticación de API**: Validación JWT con Auth0 y autorización por roles
 - ✅ **Base de Datos Propia**: PostgreSQL independiente
 - ✅ **API RESTful**: Endpoints documentados
 - ✅ **Health Checks**: Monitoreo integrado con Spring Actuator
 - ✅ **Arquitectura Hexagonal**: Clean Architecture y DDD
 - ✅ **Totalmente Dockerizado**: Docker y Docker Compose configurados
-- ✅ **Producción Ready**: Configuración optimizada para despliegue
+- ✅ **Despliegue configurable**: PostgreSQL en Docker y variables de entorno
 
 ## 🚀 Inicio Rápido
 
@@ -28,8 +28,9 @@ Microservicio independiente y reutilizable para la gestión de usuarios y autent
 # Clonar o copiar este directorio
 cd user-service
 
-# Copiar y configurar variables de entorno (opcional)
+# Copiar y configurar variables de entorno
 cp .env.example .env
+# Cambia AUTH0_AUDIENCE por https://health-tools-api antes de iniciar
 
 # Iniciar todos los servicios
 docker-compose up -d
@@ -156,13 +157,17 @@ user.deactivate();
 | `USERSERVICE_DB_PORT` | Puerto externo de PostgreSQL | `5433` |
 | `USERSERVICE_PORT` | Puerto externo del servicio | `8083` |
 | `SPRING_PROFILES_ACTIVE` | Perfil de Spring activo | `docker` |
+| `AUTH0_ISSUER_URI` | Issuer OIDC de Auth0 | `https://leined-dev.eu.auth0.com/` |
+| `AUTH0_AUDIENCE` | API Identifier de Auth0 (obligatorio) | Sin valor |
+| `AUTH0_ROLES_CLAIM` | Claim con permisos/roles | `permissions` |
 | `LOG_LEVEL` | Nivel de logging | `INFO` |
 | `JAVA_OPTS` | Opciones JVM | `-Xms256m -Xmx512m` |
 
 ### Perfiles de Spring
 
-- **`default`**: Desarrollo local con PostgreSQL en localhost:5433
-- **`docker`**: Ejecución en contenedores Docker
+- **`default`**: H2 en memoria para ejecución local simple
+- **`dev`**: MySQL local; credenciales mediante `DB_USER` y `DB_PASSWORD`
+- **`docker`**: PostgreSQL del Compose independiente
 - **`test`**: Tests con base de datos H2 en memoria
 
 ## 🔧 Desarrollo Local
@@ -213,12 +218,38 @@ GET /api/v1/actuator/info        # Información del servicio
 GET /api/v1/actuator/metrics     # Métricas
 ```
 
+### Perfil autenticado
+
+```http
+GET /api/v1/users/me
+Authorization: Bearer <access-token>
+```
+
+Devuelve el `sub`, email y nombre disponibles en el access token, junto con los roles permitidos derivados por Spring Security. Solo requiere autenticación; las operaciones CRUD de `/users/**` siguen siendo exclusivas de `ADMIN`.
+
 ## 🔒 Seguridad
 
-- **Contraseñas**: Codificadas con BCrypt (factor 10)
+- **Autenticación de API**: OAuth 2.0 Resource Server valida JWT firmados por Auth0
+- **Validación del token**: issuer, firma RS256, expiración y audiencia obligatoria
+- **Autorización**: solo `ADMIN` puede acceder a la gestión de usuarios; el resto de rutas no está expuesto
+- **Roles**: se leen del claim configurable `permissions`; solo `ADMIN`, `THERAPIST`, `CLIENT` y `VIEWER` se convierten en autoridades
+- **Health checks**: `/actuator/health` es público y no revela detalles internos
 - **Usuario no-root**: Contenedor ejecuta con usuario `appuser`
-- **Secrets**: Usar variables de entorno, nunca hardcodear
-- **PostgreSQL**: Credenciales configurables via `.env`
+- **Configuración**: `AUTH0_AUDIENCE` es obligatoria y debe coincidir exactamente con el API Identifier de Auth0
+- **CORS**: `HEALTH_CORS_ALLOWED_ORIGINS` restringe los orígenes permitidos; usa una lista separada por comas
+- **PostgreSQL**: Credenciales configurables via `.env`; nunca uses sus valores de ejemplo en producción
+
+### Configurar Auth0
+
+1. En Auth0, crea una API y configura su Identifier como `AUTH0_AUDIENCE`.
+2. Usa el issuer del tenant en `AUTH0_ISSUER_URI`, incluyendo `https://` y la barra final. El valor inicial corresponde al tenant proporcionado para desarrollo; reemplázalo si usas otro tenant.
+3. Activa RBAC y la inclusión de permisos en el access token. Configura el claim `AUTH0_ROLES_CLAIM` (por defecto `permissions`) para que contenga los identificadores exactos `ADMIN`, `THERAPIST`, `CLIENT` o `VIEWER`. El servicio solo concede acceso administrativo si el token contiene `ADMIN`.
+4. Copia `.env.example` a `.env` y sustituye el valor de ejemplo de `AUTH0_AUDIENCE`. No pongas secretos de Auth0 en el repositorio.
+5. Solicita un **access token para esa API**. Los ID tokens no son aceptados como tokens de API.
+
+`GET /users/me` requiere un access token válido. Las rutas administrativas de `/users/**` requieren `Authorization: Bearer <access-token>` con `ADMIN`. Un token ausente o inválido obtiene `401`; uno válido sin `ADMIN` obtiene `403`. Los roles persistidos en la base de datos no conceden acceso: Auth0 es la fuente de autorización.
+
+> El CRUD heredado aún conserva campos de contraseña y roles locales por compatibilidad con el modelo existente. No implementa inicio de sesión local ni sincroniza esos campos con Auth0; no se usan para autorizar. La SPA usa el perfil basado en claims del access token y no envía contraseñas a este servicio. La migración del almacenamiento heredado requiere una migración de base de datos separada.
 
 ## 📊 Monitoreo y Logs
 
